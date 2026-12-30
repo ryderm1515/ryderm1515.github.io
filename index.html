@@ -176,19 +176,23 @@ function cym(r){$$('[data-cym]',r).forEach(e=>{const cv=$('canvas',e),x=cv.getCo
   (e.closest('figure')||e).addEventListener('pointerdown',()=>next(m+1),{passive:true});
   let lm=-1;(e.closest('figure')||e).addEventListener('pointermove',v=>{if(v.pointerType!=='mouse')return;const k=Math.floor(v.clientX/innerWidth*M.length);if(k!==lm){lm=k;next(k)}},{passive:true});
   new ResizeObserver(()=>{if(e.clientWidth){size();hold=0;t0=0}e._go()}).observe(e);new IntersectionObserver(([q])=>{vis=q.isIntersecting;clearTimeout(wake);if(vis){if(hold>=2600)hold=0;t0=0}e._go()}).observe(e)})}
-let oshHTML=null,oshVid=null;
+let oshHTML=null,oshKey=null,oshLive=null;
+// the live vehicle experience, decrypted with the same password; the old recording only loads if 3D can't run
+const oshLoad=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+const u8=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0)),oshOpen=o=>crypto.subtle.decrypt({name:'AES-GCM',iv:u8(o.iv)},oshKey,u8(o.d));
+async function oshScene(box){const h=$('.vid',box);if(!h)return;const el=document.createElement('div');h.replaceChildren(el);oshLive?.destroy();oshLive=null;
+  try{if(!document.createElement('canvas').getContext('webgl2'))throw 0;if(!window.OSH_3D)await oshLoad('oshkosh-3d.enc.js');const E=window.OSH_3D;
+    if(!window.OSH3D){const js=await new Response(new Blob([await oshOpen(E.js)]).stream().pipeThrough(new DecompressionStream('gzip'))).text();const t=document.createElement('script');t.textContent=js+';window.OSH3D=OSH3D';document.head.appendChild(t)}
+    const [van,...audio]=await Promise.all([E.van,...E.audio].map(oshOpen));if(!el.isConnected)return;oshLive=await window.OSH3D.mount(el,{van,audio})}
+  catch(e){if(!el.isConnected)return;try{if(!window.OSH_VID)await oshLoad('oshkosh-video.enc.js');const v=document.createElement('video');v.controls=v.playsInline=true;v.src=URL.createObjectURL(new Blob([await oshOpen(window.OSH_VID)],{type:'video/mp4'}))+'#t=1';h.replaceChildren(v)}catch{}}}
 function gate(){
   const box=$('.osh-in',pg),f=$('#gate',pg),msg=$('#gmsg',pg);
-  const show=()=>{box.innerHTML=oshHTML;const v=$('#oshVid',box);if(v&&oshVid)v.src=oshVid+'#t=1';$('.gate',pg).remove();$('#s-brief',pg)?.remove();0};
+  const show=()=>{box.innerHTML=oshHTML;$('.gate',pg).remove();$('#s-brief',pg)?.remove();oshScene(box)};
   if(oshHTML)return show();
-  const load=()=>window.OSH_ENC?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='oshkosh.enc.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
-  const u8=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
-  f.addEventListener('submit',async e=>{e.preventDefault();const btn=$('button',f);btn.disabled=true;msg.textContent='Unlocking, this takes a few seconds.';
-    try{await load();const E=window.OSH_ENC,b=await crypto.subtle.importKey('raw',new TextEncoder().encode($('#pw',f).value),'PBKDF2',false,['deriveKey']);
-      const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:u8(E.s),iterations:250000,hash:'SHA-256'},b,{name:'AES-GCM',length:256},false,['decrypt']);
-      const open=o=>crypto.subtle.decrypt({name:'AES-GCM',iv:u8(o.iv)},key,u8(o.d));
-      oshHTML=new TextDecoder().decode(await open(E.html));if(E.video)oshVid=URL.createObjectURL(new Blob([await open(E.video)],{type:'video/mp4'}));
-      if(cur==='oshkosh')show()}
+  f.addEventListener('submit',async e=>{e.preventDefault();const btn=$('button',f);btn.disabled=true;msg.textContent='Unlocking.';
+    try{if(!window.OSH_ENC)await oshLoad('oshkosh.enc.js');const E=window.OSH_ENC,b=await crypto.subtle.importKey('raw',new TextEncoder().encode($('#pw',f).value),'PBKDF2',false,['deriveKey']);
+      oshKey=await crypto.subtle.deriveKey({name:'PBKDF2',salt:u8(E.s),iterations:250000,hash:'SHA-256'},b,{name:'AES-GCM',length:256},false,['decrypt']);
+      oshHTML=new TextDecoder().decode(await oshOpen(E.html));if(cur==='oshkosh')show()}
     catch{msg.textContent=window.OSH_ENC?'That password didn\u2019t work. Try again.':'The case study couldn\u2019t load. Check your connection and try again.';btn.disabled=false}});
 }
 
